@@ -1,0 +1,19 @@
+# Bilingual-pair consistency record for fork-development.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write docs/fork-development.md
+/develop-this-fork-locally:
+  en: 9914b3041382ce84
+  zh: 6cdad78bed752306
+/develop-this-fork-locally/prepare-the-checkout:
+  en: d5b387ee0dcfddb7
+  zh: 2e57ace7d71c448d
+/develop-this-fork-locally/run-the-local-workbench:
+  en: d4442aa076edc615
+  zh: ad8da7030ff0e2a2
+/develop-this-fork-locally/keep-changes-on-your-fork:
+  en: 844ff6c0a5cc3b59
+  zh: 21111cddb79a0e5a
+/develop-this-fork-locally/keep-deployment-state-separate:
+  en: f59bcbacf7e04a78
+  zh: d062016792c5b4a8
