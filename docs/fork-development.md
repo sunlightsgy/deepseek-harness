@@ -52,8 +52,23 @@ After making changes, run the checks required by [AGENTS.md](../AGENTS.md), comm
 
 Fetch official updates with `git fetch upstream --tags`; inspect their version and migration requirements before merging a selected tag or `upstream/master` into a feature branch. Fetching does not change the working tree.
 
-## Keep deployment state separate
+## Publish to txcloud
 
-The current txcloud service runs the npm distribution. Pushing this fork does not replace that installation. A future source deployment needs a built release, server backup and validation through the existing website gateway.
+Run the [deployment command](../scripts/fork-deploy/deploy.py) from a clean checkout after pushing your commit. Its local configuration is `.dsh-local/deploy.json`, or the path in `DSH_DEPLOY_CONFIG`. This machine has that configuration; other machines need their own existing SSH access and GitHub CLI authorization.
+
+```sh
+python3 scripts/fork-deploy/deploy.py publish
+python3 scripts/fork-deploy/deploy.py status
+```
+
+The command selects `HEAD`, triggers [Fork Linux release](../.github/workflows/fork-linux-release.yml), waits for the Linux build and isolated Web smoke, verifies the downloaded commit and checksum, and uploads through local SSH. Use `publish --commit <ref>` for another pushed commit. Push alone does not deploy; GitHub receives no server SSH key. A failed build can be inspected in Actions. After a local interruption, `publish --run-id <successful-run-id>` reuses its artifact for the selected commit.
+
+The server first tests the release with separate temporary state. It then stops the service, backs up server state, switches its version directory, starts the service and runs website admission, assets and WebSocket checks. Activation failure restores the previous release and its backup. A changed Session or SQLite schema version blocks deployment and needs an explicit migration plan; equal version numbers do not establish compatibility for arbitrary source changes.
+
+Use rollback to restore the previous release and its pre-deployment data snapshot. Data created after that deployment is retained in a separate recovery directory, but is absent from the restored workbench. Rollback also recovers an interrupted server switch; inspect the server job log before using it.
+
+```sh
+python3 scripts/fork-deploy/deploy.py rollback
+```
 
 The website integration is maintained in the website workspace. Keep server credentials, startup tokens, SSH configuration and live account/session data outside this public repository. Local runtime data belongs under `.dsh-local/`.
