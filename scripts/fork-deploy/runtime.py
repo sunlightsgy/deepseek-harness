@@ -1,6 +1,7 @@
 """Build a portable npm installation and verify its authenticated Web entry."""
 import argparse
 import hashlib
+import html as html_lib
 import http.client
 import json
 import os
@@ -105,13 +106,14 @@ def smoke(runtime, node, prefix=()):
             if not assets:
                 raise RuntimeError('release smoke frontend has no assets')
             for asset in assets:
+                asset = html_lib.unescape(asset)
                 if asset.startswith(('http:', 'https:')):
                     continue
                 connection.request('GET', '/' + asset.lstrip('./'), headers={'Cookie': cookies[0]})
                 response = connection.getresponse()
                 response.read()
                 if response.status != 200:
-                    raise RuntimeError('release smoke asset unavailable')
+                    raise RuntimeError('release smoke asset unavailable: ' + str(response.status) + ' ' + asset[:100])
         finally:
             connection.close()
         print('PASS isolated authenticated Web smoke')
@@ -154,7 +156,9 @@ def build(packs, output):
         shutil.copytree(Path(packs), runtime / 'packs')
         dependencies = package_dependencies(runtime / 'packs', runtime)
         manifest = {'name': 'personal-dsh-release', 'private': True, 'version': '0.0.0',
-                    'dependencies': dependencies}
+                    'dependencies': dependencies,
+                    'allowScripts': {'@deepseek-ai/dsh-subprocess-local': True, 'koffi': True,
+                                     'node-pty': True, 'protobufjs': True, 'esbuild': True}}
         (runtime / 'package.json').write_text(json.dumps(manifest, indent=2) + '\n')
         subprocess.run(['npm', 'install', '--omit=dev', '--no-audit', '--no-fund'], cwd=runtime, check=True)
         node = shutil.which('node')
