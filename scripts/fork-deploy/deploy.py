@@ -66,8 +66,11 @@ def publish(config, commit, run_id=None):
         if metadata['commit'] != commit:
             raise RuntimeError('downloaded build does not match the selected commit')
         archive = destination / 'runtime.tar.gz'
+        checksum = hashlib.sha256()
         with archive.open('rb') as stream:
-            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                checksum.update(chunk)
+        digest = checksum.hexdigest()
         if (destination / 'SHA256SUMS').read_text().strip() != digest + '  runtime.tar.gz':
             raise RuntimeError('downloaded release checksum mismatch')
         remote = capture(ssh(config, ['mktemp', '-d', '/opt/deepseek-harness/.upload-XXXXXXXX']))
