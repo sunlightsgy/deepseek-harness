@@ -61,7 +61,7 @@ python3 scripts/fork-deploy/deploy.py publish
 python3 scripts/fork-deploy/deploy.py status
 ```
 
-The command selects `HEAD`, triggers [Fork Linux release](../.github/workflows/fork-linux-release.yml), waits for the Linux build and isolated Web smoke, verifies the downloaded commit and checksum, and uploads through local SSH. Use `publish --commit <ref>` for another pushed commit. Push alone does not deploy; GitHub receives no server SSH key. A failed build can be inspected in Actions. After a local interruption, `publish --run-id <successful-run-id>` reuses its artifact for the selected commit.
+The command selects `HEAD`, triggers [Fork Linux release](../.github/workflows/fork-linux-release.yml), waits for the Linux build and isolated Web smoke, and sends a temporary artifact download URL to the server over local SSH. The server downloads and verifies the commit and checksum. GitHub authorization stays local. Use `publish --commit <ref>` for another pushed commit. Push alone does not deploy; GitHub receives no server SSH key. A failed build can be inspected in Actions. After a local interruption, `publish --run-id <successful-run-id>` reuses its artifact for the selected commit.
 
 The server first tests the release with separate temporary state. It then stops the service, backs up server state, switches its version directory, starts the service and runs website admission, assets and WebSocket checks. Activation failure restores the previous release and its backup. A changed Session or SQLite schema version blocks deployment and needs an explicit migration plan; equal version numbers do not establish compatibility for arbitrary source changes.
 

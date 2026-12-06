@@ -1,6 +1,5 @@
 """Publish a selected GitHub commit through a Linux build and existing SSH."""
 import argparse
-import hashlib
 import json
 import os
 from pathlib import Path
@@ -8,6 +7,8 @@ import shlex
 import subprocess
 import tempfile
 import time
+import urllib.error
+import urllib.request
 import uuid
 
 
@@ -51,6 +52,57 @@ def ssh(config, arguments):
     return ['ssh', '-F', config['ssh_config'], config['ssh_host'], command]
 
 
+def download_to_server(config, run_id):
+    """Send a temporary artifact URL over SSH while keeping GitHub credentials local."""
+    repo = config['repository']
+    artifacts = json.loads(capture(['gh', 'api', 'repos/' + repo + '/actions/runs/' + str(run_id) + '/artifacts']))
+    selected = [item for item in artifacts['artifacts'] if item['name'] == 'dsh-linux-release' and not item['expired']]
+    if len(selected) != 1:
+        raise RuntimeError('expected one retained Linux release artifact')
+
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, request, response, code, message, headers, new_url):
+            return None
+
+    token = capture(['gh', 'auth', 'token'])
+    request = urllib.request.Request('https://api.github.com/repos/' + repo + '/actions/artifacts/'
+                                     + str(selected[0]['id']) + '/zip',
+                                     headers={'Authorization': 'Bearer ' + token, 'Accept': 'application/vnd.github+json'})
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        opener.open(request, timeout=30)
+        raise RuntimeError('expected artifact download redirect')
+    except urllib.error.HTTPError as response:
+        if response.code != 302:
+            raise RuntimeError('could not request temporary artifact URL') from None
+        url = response.headers['Location']
+    if not url.startswith('https://'):
+        raise RuntimeError('artifact redirect must use HTTPS')
+    remote = capture(ssh(config, ['mktemp', '-d', '/opt/deepseek-harness/.upload-XXXXXXXX']))
+    script = '''import sys,json,urllib.request,zipfile,hashlib
+from pathlib import Path
+root=Path(sys.argv[1])
+url=sys.stdin.read().strip()
+archive=root/'artifact.zip'
+with urllib.request.urlopen(url,timeout=90) as response,archive.open('wb') as output:
+    while True:
+        chunk=response.read(1024*1024)
+        if not chunk:break
+        output.write(chunk)
+with zipfile.ZipFile(archive) as package:
+    required={'runtime.tar.gz','release.json','SHA256SUMS'}
+    if set(package.namelist())!=required:raise RuntimeError('unexpected artifact entries')
+    package.extractall(root)
+with (root/'runtime.tar.gz').open('rb') as stream:
+    checksum=hashlib.file_digest(stream,'sha256').hexdigest()
+if (root/'SHA256SUMS').read_text().strip()!=checksum+'  runtime.tar.gz':raise RuntimeError('checksum mismatch')
+archive.unlink()
+print(json.dumps({'directory':str(root),'metadata':json.loads((root/'release.json').read_text()),'sha256':checksum}))
+'''
+    value = json.loads(capture(ssh(config, ['python3', '-c', script, remote]), input=url))
+    return value
+
+
 def publish(config, commit, run_id=None):
     repo = config['repository']
     if run_id is None:
@@ -61,22 +113,14 @@ def publish(config, commit, run_id=None):
             raise RuntimeError('selected build is not a successful Linux release workflow')
     with tempfile.TemporaryDirectory(prefix='dsh-deployment-') as directory:
         destination = Path(directory)
-        run(['gh', 'run', 'download', str(run_id), '-R', repo, '-n', 'dsh-linux-release', '-D', directory])
-        metadata = json.loads((destination / 'release.json').read_text())
+        print('Downloading Linux artifact directly on the server', flush=True)
+        downloaded = download_to_server(config, run_id)
+        metadata = downloaded['metadata']
         if metadata['commit'] != commit:
             raise RuntimeError('downloaded build does not match the selected commit')
-        archive = destination / 'runtime.tar.gz'
-        checksum = hashlib.sha256()
-        with archive.open('rb') as stream:
-            for chunk in iter(lambda: stream.read(1024 * 1024), b''):
-                checksum.update(chunk)
-        digest = checksum.hexdigest()
-        if (destination / 'SHA256SUMS').read_text().strip() != digest + '  runtime.tar.gz':
-            raise RuntimeError('downloaded release checksum mismatch')
-        remote = capture(ssh(config, ['mktemp', '-d', '/opt/deepseek-harness/.upload-XXXXXXXX']))
-        print('Uploading verified release: ' + commit, flush=True)
-        run(['scp', '-F', config['ssh_config'], str(archive),
-             config['ssh_host'] + ':' + remote + '/runtime.tar.gz'])
+        digest = downloaded['sha256']
+        remote = downloaded['directory']
+        print('Verified release: ' + commit, flush=True)
         # A remote tmux job keeps an accepted deployment alive across SSH disconnects.
         job = 'dsh-publish-' + uuid.uuid4().hex[:12]
         deploy_command = ['python3', config['server_tool'], '--config', config['server_config'], 'deploy',

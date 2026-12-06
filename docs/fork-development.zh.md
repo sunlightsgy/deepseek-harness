@@ -61,7 +61,7 @@ python3 scripts/fork-deploy/deploy.py publish
 python3 scripts/fork-deploy/deploy.py status
 ```
 
-命令选择 `HEAD`，触发 [Fork Linux release](../.github/workflows/fork-linux-release.yml)，等待 Linux 构建与独立 Web 检查，校验下载产物的提交和校验和，再通过本机 SSH 上传。使用 `publish --commit <ref>` 发布其他已推送提交。单独 push 不发布；GitHub 不接收服务器 SSH 密钥。构建失败可在 Actions 检查。本机等待中断后，可用 `publish --run-id <successful-run-id>` 复用该提交的成功构建产物。
+命令选择 `HEAD`，触发 [Fork Linux release](../.github/workflows/fork-linux-release.yml)，等待 Linux 构建与独立 Web 检查，再通过本机 SSH 向服务器发送临时产物下载链接。服务器下载并校验提交和校验和。GitHub 授权留在本机。使用 `publish --commit <ref>` 发布其他已推送提交。单独 push 不发布；GitHub 不接收服务器 SSH 密钥。构建失败可在 Actions 检查。本机等待中断后，可用 `publish --run-id <successful-run-id>` 复用该提交的成功构建产物。
 
 服务器先使用独立临时数据测试新版本，然后停服、备份服务器数据、切换版本目录、启动服务，并检查网站权限、资源与 WebSocket。上线检查失败会恢复上一版本及其备份。Session 或 SQLite 格式版本变化会阻止发布，需先明确迁移方案；版本号相同也不代表任意源码改动都兼容。
 
