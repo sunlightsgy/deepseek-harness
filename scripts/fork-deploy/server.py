@@ -120,6 +120,7 @@ def prepare(config, archive, expected_hash, commit):
                 if not path.is_symlink():
                     os.chown(path, 0, 0)
         runtime.chmod(0o755)
+        os.chown(runtime, 0, 0)
         smoke(runtime, config['node'], ('runuser', '-u', 'dsh', '--'))
         installed = subprocess.check_output([config['node'], str(runtime / ENTRY), '--version'], text=True).strip()
         if installed != metadata['version']:
