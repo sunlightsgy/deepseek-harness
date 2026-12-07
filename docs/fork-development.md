@@ -52,6 +52,8 @@ After making changes, run the checks required by [AGENTS.md](../AGENTS.md), comm
 
 Fetch official updates with `git fetch upstream --tags`; inspect their version and migration requirements before merging a selected tag or `upstream/master` into a feature branch. Fetching does not change the working tree.
 
+The [real DeepSeek API workflow](../.github/workflows/e2e.yml) is manual-only in this fork. Configure the repository secret `DEEPSEEK_API_KEY_EXTERNAL` before dispatching it; a missing key fails preflight. Its tests consume API quota and run independently of the txcloud release build.
+
 ## Publish to txcloud
 
 Run the [deployment command](../scripts/fork-deploy/deploy.py) from a clean checkout after pushing your commit. Its local configuration is `.dsh-local/deploy.json`, or the path in `DSH_DEPLOY_CONFIG`. This machine has that configuration; other machines need their own existing SSH access and GitHub CLI authorization.

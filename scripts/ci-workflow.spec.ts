@@ -153,13 +153,12 @@ describe('CI workflow', () => {
     expect(scripts.scripts.typecheck).toBe('tsx scripts/build.ts --scope typecheck')
   })
 
-  it('selects artifact builds only for PR release and API rehearsals', () => {
+  it('selects artifact builds only for PR release rehearsals', () => {
     const official = "${{ github.event_name == 'pull_request' && 'pnpm run build:artifacts --profile official' || 'pnpm run build:official' }}"
     const vendor = "${{ github.event_name == 'pull_request' && 'pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries' || 'pnpm run build:lib:host' }}"
     for (const [file, jobName, expected] of [
       ['release.yml', 'pack', official],
       ['release-vendor.yml', 'pack', vendor],
-      ['e2e.yml', 'e2e', official],
     ] as const) {
       const job = workflowJob(loadWorkflow('.github/workflows/' + file), jobName)
       if (!Array.isArray(job.steps)) throw new TypeError(`${jobName} must define steps`)
@@ -1185,6 +1184,36 @@ describe('bubblewrap preparation script', () => {
 })
 
 describe('DeepSeek e2e workflow', () => {
+  it('requires manual dispatch and checks the API key before building', () => {
+    const workflow = loadWorkflow('.github/workflows/e2e.yml')
+    expect(workflow.on).toEqual({ workflow_dispatch: null })
+    const e2e = workflowJob(workflow, 'e2e')
+    if (!Array.isArray(e2e.steps)) throw new TypeError('DeepSeek e2e workflow must define steps')
+
+    const steps = e2e.steps.filter(isRecord)
+    const preflightIndex = steps.findIndex(step => step.name === 'Preflight (require DEEPSEEK_API_KEY)')
+    const buildIndex = steps.findIndex(step => step.name === 'Build (lib for the e2e example bins)')
+    const preflight = steps[preflightIndex]
+    if (typeof preflight?.run !== 'string') throw new TypeError('DeepSeek e2e workflow must require an API key')
+    expect(preflightIndex).toBeGreaterThanOrEqual(0)
+    expect(buildIndex).toBeGreaterThan(preflightIndex)
+    expect(steps[buildIndex]?.run).toBe('pnpm run build:official')
+    expect(preflight.env).toEqual({ DEEPSEEK_API_KEY: '${{ secrets.DEEPSEEK_API_KEY_EXTERNAL }}' })
+  })
+
+  // The hosted Linux preflight uses Bash, which native Windows does not ship.
+  it.skipIf(process.platform === 'win32')('rejects a missing API key in the actual preflight script', () => {
+    const e2e = workflowJob(loadWorkflow('.github/workflows/e2e.yml'), 'e2e')
+    if (!Array.isArray(e2e.steps)) throw new TypeError('DeepSeek e2e workflow must define steps')
+    const preflight = e2e.steps.filter(isRecord).find(step => step.name === 'Preflight (require DEEPSEEK_API_KEY)')
+    if (typeof preflight?.run !== 'string') throw new TypeError('DeepSeek e2e workflow must require an API key')
+    const missing = spawnSync('bash', ['-c', preflight.run], {
+      env: { ...process.env, DEEPSEEK_API_KEY: '' }, encoding: 'utf8',
+    })
+    expect(missing.status).toBe(1)
+    expect(missing.stdout).toContain('DEEPSEEK_API_KEY is empty')
+  })
+
   it('prepares bubblewrap from the pinned payload without a package transaction', () => {
     const workflow = loadWorkflow('.github/workflows/e2e.yml')
     const e2e = workflowJob(workflow, 'e2e')

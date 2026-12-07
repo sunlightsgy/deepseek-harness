@@ -52,6 +52,8 @@ git switch -c codex/my-feature
 
 使用 `git fetch upstream --tags` 获取官方更新；合并选定标签或 `upstream/master` 到功能分支前，先检查版本和迁移要求。fetch 不修改工作区文件。
 
+[真实 DeepSeek API 工作流](../.github/workflows/e2e.yml) 在此 fork 中仅支持手动触发。触发前需配置仓库密钥 `DEEPSEEK_API_KEY_EXTERNAL`；缺少密钥会在预检查阶段失败。测试消耗 API 额度，与 txcloud 发布构建独立运行。
+
 ## 发布到 txcloud
 
 推送提交后，从干净的仓库运行[发布命令](../scripts/fork-deploy/deploy.py)。本机配置位于 `.dsh-local/deploy.json`，也可通过 `DSH_DEPLOY_CONFIG` 指定。本机已具备配置；其他电脑需要独立配置已有 SSH 访问和 GitHub CLI 授权。
